@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
@@ -28,7 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.johnbrenof.dowtube.R
 import org.johnbrenof.dowtube.download.DownloadViewModel
 
-private enum class AppTab { HOME, HISTORY, SETTINGS }
+private enum class AppTab { HOME, YOUTUBE, HISTORY, SETTINGS }
 
 @Composable
 fun AppRoot(
@@ -53,6 +54,18 @@ fun AppRoot(
                         )
                     },
                     label = { Text(stringResource(R.string.nav_home)) },
+                    colors = tabColors(),
+                )
+                NavigationBarItem(
+                    selected = tab == AppTab.YOUTUBE.name,
+                    onClick = { tab = AppTab.YOUTUBE.name },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = null,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.nav_youtube)) },
                     colors = tabColors(),
                 )
                 NavigationBarItem(
@@ -88,6 +101,10 @@ fun AppRoot(
                 .fillMaxSize(),
         ) {
             when (tab) {
+                AppTab.YOUTUBE.name -> YoutubeWebScreen(
+                    viewModel = viewModel,
+                    onDownloadStarted = { tab = AppTab.HISTORY.name },
+                )
                 AppTab.HISTORY.name -> HistoryScreen(viewModel)
                 AppTab.SETTINGS.name -> SettingsScreen(viewModel)
                 else -> HomeScreen(

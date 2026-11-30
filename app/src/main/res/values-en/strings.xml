@@ -4,6 +4,7 @@
     <string name="app_tagline">Videos and music in one place</string>
 
     <string name="nav_home">Home</string>
+    <string name="nav_youtube">YouTube</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
 

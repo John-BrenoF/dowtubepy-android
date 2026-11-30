@@ -618,7 +618,7 @@ private fun PlaylistItemRow(
 }
 
 @Composable
-private fun DownloadOptionsContent(
+fun DownloadOptionsContent(
     url: String,
     preview: PreviewState,
     selectedItems: Set<Int>,
