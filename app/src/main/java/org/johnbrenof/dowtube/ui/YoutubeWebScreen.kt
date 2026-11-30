@@ -1,26 +1,34 @@
 package org.johnbrenof.dowtube.ui
 
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -38,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.johnbrenof.dowtube.R
 import org.johnbrenof.dowtube.download.DownloadViewModel
 import org.johnbrenof.dowtube.settings.AppSettings
+import org.johnbrenof.dowtube.ui.components.AppDivider
 import org.johnbrenof.dowtube.ui.theme.Black
 import org.johnbrenof.dowtube.ui.theme.Rose
 import org.johnbrenof.dowtube.ui.theme.RoseDeep
@@ -47,7 +57,7 @@ import org.johnbrenof.dowtube.ui.theme.White
 import org.json.JSONObject
 
 private const val YOUTUBE_URL = "https://m.youtube.com"
-
+# ganbiarra temporariamente até se acabar 
 private val AD_HOSTS = listOf(
     "doubleclick.net",
     "googlesyndication.com",
@@ -56,6 +66,9 @@ private val AD_HOSTS = listOf(
     "google-analytics.com",
     "googletagmanager.com",
     "admob.com",
+    "2mdn.net",
+    "ads.google.com",
+    "ad.google.com",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +76,8 @@ private val AD_HOSTS = listOf(
 fun YoutubeWebScreen(
     viewModel: DownloadViewModel = viewModel(),
     onDownloadStarted: () -> Unit = {},
+    initialUrl: String? = null,
+    onUrlChanged: (String) -> Unit = {},
 ) {
     val preview by viewModel.preview.collectAsState()
     val selectedItems by viewModel.selectedItems.collectAsState()
@@ -93,88 +108,120 @@ fun YoutubeWebScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    addJavascriptInterface(
-                        YoutubeBridge(
-                            webView = this,
-                            onDownload = { url -> requestDownload(url) },
-                        ),
-                        "DowTube",
-                    )
-                    webViewClient = YoutubeWebClient(
-                        onNavigationChanged = { canGoBack.value = it },
-                        onPageReady = { injectYoutube(it, dark, downloadLabel) },
-                    )
-                    loadUrl(YOUTUBE_URL)
-                }
-            },
-            update = { webView.value = it },
-            onRelease = { view ->
-                view.stopLoading()
-                view.removeJavascriptInterface("DowTube")
-                webView.value = null
-                view.destroy()
-            },
-        )
-    }
-
-    sheetUrl?.let { url ->
-        ModalBottomSheet(
-            onDismissRequest = { sheetUrl = null },
-            sheetState = rememberModalBottomSheetState(),
-            containerColor = MaterialTheme.colorScheme.background,
-            dragHandle = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Spacer(
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(3.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(50),
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.nav_youtube),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            AppDivider()
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        addJavascriptInterface(
+                            YoutubeBridge(
+                                webView = this,
+                                onDownload = { url -> requestDownload(url) },
                             ),
-                    )
-                }
-            },
-        ) {
-            DownloadOptionsContent(
-                url = url,
-                preview = preview,
-                selectedItems = selectedItems,
-                maxQualityDefault = maxQuality,
-                onDismiss = { sheetUrl = null },
-                onStart = { media, quality, playlist ->
-                    sheetUrl = null
-                    viewModel.startDownload(url, media, quality, playlist)
-                    onDownloadStarted()
+                            "DowTube",
+                        )
+                        webViewClient = YoutubeWebClient(
+                            onNavigationChanged = { canGoBack.value = it },
+                            onPageReady = { view, url ->
+                                if (!url.isNullOrBlank()) onUrlChanged(url)
+                                injectYoutube(view, dark, downloadLabel)
+                            },
+                        )
+                        loadUrl(initialUrl ?: YOUTUBE_URL)
+                    }
+                },
+                update = { webView.value = it },
+                onRelease = { view ->
+                    view.stopLoading()
+                    view.removeJavascriptInterface("DowTube")
+                    CookieManager.getInstance().flush()
+                    webView.value = null
+                    view.destroy()
                 },
             )
+        }
+
+        sheetUrl?.let { url ->
+            ModalBottomSheet(
+                onDismissRequest = { sheetUrl = null },
+                sheetState = rememberModalBottomSheetState(),
+                containerColor = MaterialTheme.colorScheme.background,
+                dragHandle = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Spacer(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(3.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(50),
+                                ),
+                        )
+                    }
+                },
+            ) {
+                DownloadOptionsContent(
+                    url = url,
+                    preview = preview,
+                    selectedItems = selectedItems,
+                    maxQualityDefault = maxQuality,
+                    onDismiss = { sheetUrl = null },
+                    onStart = { media, quality, playlist ->
+                        sheetUrl = null
+                        viewModel.startDownload(url, media, quality, playlist)
+                        onDownloadStarted()
+                    },
+                )
+            }
         }
     }
 }
 
 private class YoutubeWebClient(
     private val onNavigationChanged: (Boolean) -> Unit,
-    private val onPageReady: (WebView) -> Unit,
+    private val onPageReady: (WebView, String?) -> Unit,
 ) : WebViewClient() {
 
     override fun shouldInterceptRequest(
         view: WebView,
         request: WebResourceRequest,
     ): WebResourceResponse? {
+        val url = request.url.toString()
         val host = request.url.host.orEmpty()
+        val path = request.url.encodedPath.orEmpty()
         val isAd = AD_HOSTS.any { host == it || host.endsWith(".$it") } ||
-            (host.endsWith("youtube.com") && request.url.encodedPath.orEmpty().contains("pagead"))
+            url.contains("/pagead/") ||
+            (host.endsWith("youtube.com") && path.contains("/api/stats/ads"))
         if (isAd) {
             return WebResourceResponse("text/plain", "UTF-8", ByteArray(0).inputStream())
         }
@@ -183,12 +230,13 @@ private class YoutubeWebClient(
 
     override fun onPageFinished(view: WebView, url: String?) {
         onNavigationChanged(view.canGoBack())
-        onPageReady(view)
+        onPageReady(view, url ?: view.url)
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         onNavigationChanged(view.canGoBack())
-        view.postDelayed({ onPageReady(view) }, 500)
+        val current = url ?: view.url
+        view.postDelayed({ onPageReady(view, current) }, 500)
         super.doUpdateVisitedHistory(view, url, isReload)
     }
 }
@@ -226,8 +274,11 @@ private fun injectYoutube(webView: WebView, dark: Boolean, downloadLabel: String
         ytm-bottom-nav .ytm-bottom-navigation-bar__active-indicator { background: $accent !important; }
         ytd-thumbnail, ytd-thumbnail img { border-radius: 14px !important; }
         ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-ad-banner,
+        ytd-companion-slot-renderer, ytd-player-legacy-desktop-watch-ads-renderer,
         .ytp-ad-overlay-container, .ytp-ad-text-overlay, .ytp-ad-player-overlay,
-        .ytp-ad-module, .video-ads, #ad-container { display: none !important; }
+        .ytp-ad-module, .ytp-ad-image, .ytp-ad-progress-list, .ytp-ad-message-container,
+        .ytp-ad-action-interceptor, .ytp-ad-preview-container, .ytp-ad-time-remaining,
+        .video-ads, #ad-container { display: none !important; }
     """.trimIndent()
     val script = """
         (function run() {
@@ -242,12 +293,26 @@ private fun injectYoutube(webView: WebView, dark: Boolean, downloadLabel: String
           var sync = function () {
             var selectors = [
               'ytd-ad-slot-renderer', 'ytd-in-feed-ad-layout-renderer', 'ytd-ad-banner',
+              'ytd-companion-slot-renderer', 'ytd-player-legacy-desktop-watch-ads-renderer',
               '.ytp-ad-overlay-container', '.ytp-ad-text-overlay', '.ytp-ad-player-overlay',
-              '.ytp-ad-module', '.video-ads', '#ad-container'
+              '.ytp-ad-module', '.ytp-ad-image', '.video-ads', '#ad-container'
             ];
             for (var i = 0; i < selectors.length; i++) {
               var nodes = document.querySelectorAll(selectors[i]);
               for (var j = 0; j < nodes.length; j++) nodes[j].remove();
+            }
+            var skip = document.querySelector(
+              '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-text, .ytp-ad-skip-button-icon'
+            );
+            if (skip) skip.click();
+            if (document.querySelector('.ad-showing')) {
+              var video = document.querySelector('video');
+              if (video) {
+                video.muted = true;
+                try {
+                  video.currentTime = video.duration && isFinite(video.duration) ? video.duration : 9999;
+                } catch (e) {}
+              }
             }
             var button = document.getElementById('dowtube-download');
             var watch = location.pathname.indexOf('/watch') === 0 ||

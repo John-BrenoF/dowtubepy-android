@@ -36,6 +36,7 @@ fun AppRoot(
     viewModel: DownloadViewModel = viewModel(),
 ) {
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME.name) }
+    var youtubeUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -104,6 +105,8 @@ fun AppRoot(
                 AppTab.YOUTUBE.name -> YoutubeWebScreen(
                     viewModel = viewModel,
                     onDownloadStarted = { tab = AppTab.HISTORY.name },
+                    initialUrl = youtubeUrl,
+                    onUrlChanged = { youtubeUrl = it },
                 )
                 AppTab.HISTORY.name -> HistoryScreen(viewModel)
                 AppTab.SETTINGS.name -> SettingsScreen(viewModel)
