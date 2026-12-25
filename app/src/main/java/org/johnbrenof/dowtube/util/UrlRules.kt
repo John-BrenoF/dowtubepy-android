@@ -12,6 +12,16 @@ object UrlRules {
         return body.contains('.') && body.length > 3
     }
 
+    fun looksLikeHttpLink(text: String): Boolean {
+        val value = text.trim().lowercase()
+        return value.startsWith("http://") || value.startsWith("https://")
+    }
+
+    fun isSearchQuery(text: String): Boolean {
+        val trimmed = text.trim()
+        return trimmed.isNotEmpty() && !isValidUrl(trimmed) && !looksLikeHttpLink(trimmed)
+    }
+
     fun looksLikePlaylist(url: String): Boolean {
         val value = url.lowercase()
         return value.contains("list=") ||

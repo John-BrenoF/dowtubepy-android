@@ -1,12 +1,20 @@
 package org.johnbrenof.dowtube.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -31,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,12 +49,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.johnbrenof.dowtube.R
 import org.johnbrenof.dowtube.download.DownloadViewModel
+import org.johnbrenof.dowtube.playback.PlaybackController
 import org.johnbrenof.dowtube.settings.AppSettings
 import org.johnbrenof.dowtube.ui.components.AppDivider
 import org.johnbrenof.dowtube.ui.theme.Black
@@ -57,7 +73,7 @@ import org.johnbrenof.dowtube.ui.theme.White
 import org.json.JSONObject
 
 private const val YOUTUBE_URL = "https://m.youtube.com"
-# ganbiarra temporariamente até se acabar 
+
 private val AD_HOSTS = listOf(
     "doubleclick.net",
     "googlesyndication.com",
@@ -78,6 +94,7 @@ fun YoutubeWebScreen(
     onDownloadStarted: () -> Unit = {},
     initialUrl: String? = null,
     onUrlChanged: (String) -> Unit = {},
+    onFullscreenChange: (Boolean) -> Unit = {},
 ) {
     val preview by viewModel.preview.collectAsState()
     val selectedItems by viewModel.selectedItems.collectAsState()
@@ -90,8 +107,17 @@ fun YoutubeWebScreen(
     }
     val downloadLabel = stringResource(R.string.download)
 
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     val webView = remember { mutableStateOf<WebView?>(null) }
     val canGoBack = remember { mutableStateOf(false) }
+    val fullscreenView = remember { mutableStateOf<View?>(null) }
+    val fullscreenCallback = remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    val previousOrientation =
+        remember { mutableStateOf(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) }
+    val isFullscreen = fullscreenView.value != null
     var sheetUrl by remember { mutableStateOf<String?>(null) }
 
     fun requestDownload(url: String) {
@@ -99,8 +125,64 @@ fun YoutubeWebScreen(
         viewModel.onUrlChange(url)
     }
 
-    BackHandler(enabled = canGoBack.value) {
+    fun leaveFullscreen(notifyPage: Boolean) {
+        val view = fullscreenView.value ?: return
+        val callback = fullscreenCallback.value
+        (view.parent as? ViewGroup)?.removeView(view)
+        fullscreenView.value = null
+        fullscreenCallback.value = null
+        if (notifyPage) callback?.onCustomViewHidden()
+    }
+
+    BackHandler(enabled = !isFullscreen && canGoBack.value) {
         webView.value?.goBack()
+    }
+
+    BackHandler(enabled = isFullscreen) {
+        leaveFullscreen(notifyPage = true)
+    }
+
+    LaunchedEffect(isFullscreen) {
+        onFullscreenChange(isFullscreen)
+        val act = activity
+        val window = act?.window
+        if (isFullscreen) {
+            previousOrientation.value =
+                act?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (window != null) {
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        } else {
+            act?.requestedOrientation = previousOrientation.value
+            if (window != null) {
+                WindowInsetsControllerCompat(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val view = webView.value
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> view?.evaluateJavascript(
+                    "window.__dowtubeInBackground = true;",
+                    null,
+                )
+                Lifecycle.Event.ON_RESUME -> view?.evaluateJavascript(
+                    "window.__dowtubeInBackground = false;",
+                    null,
+                )
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(dark, downloadLabel) {
@@ -109,42 +191,75 @@ fun YoutubeWebScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Language,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.nav_youtube),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+            if (!isFullscreen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Language,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.nav_youtube),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                AppDivider()
             }
-            AppDivider()
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    WebView(context).apply {
+                factory = { webContext ->
+                    BackgroundWebView(webContext).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.setSupportZoom(false)
+                        settings.builtInZoomControls = false
+                        settings.displayZoomControls = false
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        PlaybackController.attach(this)
                         addJavascriptInterface(
                             YoutubeBridge(
                                 webView = this,
                                 onDownload = { url -> requestDownload(url) },
+                                onPlaybackChanged = { playing, title ->
+                                    PlaybackController.onPlayingChanged(
+                                        webContext.applicationContext,
+                                        playing,
+                                        title,
+                                    )
+                                },
                             ),
                             "DowTube",
                         )
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onShowCustomView(
+                                view: View,
+                                callback: CustomViewCallback,
+                            ) {
+                                if (fullscreenView.value != null) {
+                                    callback.onCustomViewHidden()
+                                    return
+                                }
+                                fullscreenView.value = view
+                                fullscreenCallback.value = callback
+                            }
+
+                            override fun onHideCustomView() {
+                                leaveFullscreen(notifyPage = false)
+                            }
+                        }
                         webViewClient = YoutubeWebClient(
                             onNavigationChanged = { canGoBack.value = it },
                             onPageReady = { view, url ->
@@ -155,14 +270,44 @@ fun YoutubeWebScreen(
                         loadUrl(initialUrl ?: YOUTUBE_URL)
                     }
                 },
-                update = { webView.value = it },
+                update = { view ->
+                    view.visibility = if (fullscreenView.value != null) View.GONE else View.VISIBLE
+                    webView.value = view
+                },
                 onRelease = { view ->
+                    if (fullscreenView.value != null) {
+                        activity?.requestedOrientation = previousOrientation.value
+                    }
+                    PlaybackController.detach(view)
+                    PlaybackController.stop(view.context)
                     view.stopLoading()
                     view.removeJavascriptInterface("DowTube")
                     CookieManager.getInstance().flush()
                     webView.value = null
                     view.destroy()
                 },
+            )
+        }
+
+        fullscreenView.value?.let { videoView ->
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Black),
+                factory = { containerContext ->
+                    FrameLayout(containerContext).apply {
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                        (videoView.parent as? ViewGroup)?.removeView(videoView)
+                        addView(
+                            videoView,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                    }
+                },
+                onRelease = { container -> container.removeAllViews() },
             )
         }
 
@@ -207,6 +352,17 @@ fun YoutubeWebScreen(
     }
 }
 
+private class BackgroundWebView @JvmOverloads constructor(
+    context: Context,
+    attrs: android.util.AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : WebView(context, attrs, defStyleAttr) {
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(View.VISIBLE)
+    }
+}
+
 private class YoutubeWebClient(
     private val onNavigationChanged: (Boolean) -> Unit,
     private val onPageReady: (WebView, String?) -> Unit,
@@ -244,6 +400,7 @@ private class YoutubeWebClient(
 private class YoutubeBridge(
     private val webView: WebView,
     private val onDownload: (String) -> Unit,
+    private val onPlaybackChanged: (Boolean, String) -> Unit,
 ) {
     @JavascriptInterface
     fun download() {
@@ -251,9 +408,29 @@ private class YoutubeBridge(
             webView.url?.let(onDownload)
         }
     }
+
+    @JavascriptInterface
+    fun playback(playing: Boolean, title: String) {
+        webView.post {
+            onPlaybackChanged(playing, title)
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
 }
 
 private fun injectYoutube(webView: WebView, dark: Boolean, downloadLabel: String) {
+    injectBackgroundPlay(webView)
+    injectPlayerLayoutFix(webView)
+    injectPlaybackBridge(webView)
+
     val accent = if (dark) Rose.css() else RoseDeep.css()
     val background = if (dark) Black.css() else White.css()
     val foreground = if (dark) White.css() else Black.css()
@@ -341,6 +518,96 @@ private fun injectYoutube(webView: WebView, dark: Boolean, downloadLabel: String
           };
           sync();
           if (!window.__dowtubeTimer) window.__dowtubeTimer = setInterval(sync, 1000);
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(script, null)
+}
+
+private fun injectBackgroundPlay(webView: WebView) {
+    val script = """
+        (function () {
+          if (window.__dowtubeBackground) return;
+          window.__dowtubeBackground = true;
+          var define = function (target, name, value) {
+            try {
+              Object.defineProperty(target, name, {
+                get: function () { return value; },
+                configurable: true
+              });
+            } catch (e) {}
+          };
+          define(Document.prototype, 'hidden', false);
+          define(Document.prototype, 'visibilityState', 'visible');
+          define(Document.prototype, 'webkitHidden', false);
+          define(Document.prototype, 'webkitVisibilityState', 'visible');
+          var nativeHasFocus = Document.prototype.hasFocus;
+          Document.prototype.hasFocus = function () {
+            if (window.__dowtubeInBackground) return true;
+            return nativeHasFocus.apply(this, arguments);
+          };
+          setInterval(function () {
+            var video = document.querySelector('video');
+            if (video && !video.paused) window.__dowtubeLastPlay = Date.now();
+          }, 500);
+          var resume = function () {
+            if (!window.__dowtubeInBackground) return;
+            var video = document.querySelector('video');
+            if (!video || !video.paused) return;
+            if (Date.now() - (window.__dowtubeLastPlay || 0) > 4000) return;
+            setTimeout(function () { video.play().catch(function () {}); }, 150);
+          };
+          document.addEventListener('visibilitychange', resume, true);
+          window.addEventListener('blur', function () { setTimeout(resume, 150); }, true);
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(script, null)
+}
+
+private fun injectPlayerLayoutFix(webView: WebView) {
+    val script = """
+        (function () {
+          if (window.__dowtubePlayerLayout) return;
+          window.__dowtubePlayerLayout = true;
+          var apply = function () {
+            var style = document.getElementById('dowtube-player-size');
+            var portrait = window.innerHeight >= window.innerWidth;
+            if (portrait && !style) {
+              style = document.createElement('style');
+              style.id = 'dowtube-player-size';
+              style.textContent = '@media (max-width: 930px) and (orientation: landscape) {' +
+                '.player-container .player-size, ytm-watch .player-size { padding-bottom: 56.25% !important; }' +
+                '}';
+              document.head.appendChild(style);
+            } else if (!portrait && style) {
+              style.remove();
+            }
+          };
+          apply();
+          window.addEventListener('resize', apply);
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(script, null)
+}
+
+private fun injectPlaybackBridge(webView: WebView) {
+    val script = """
+        (function () {
+          if (window.__dowtubePlaybackHook) return;
+          window.__dowtubePlaybackHook = true;
+          var last = null;
+          var notify = function () {
+            var video = document.querySelector('video');
+            if (!video) return;
+            var playing = !video.paused && !video.ended;
+            if (playing === last) return;
+            last = playing;
+            try { DowTube.playback(playing, document.title || ''); } catch (e) {}
+          };
+          setInterval(notify, 1000);
+          document.addEventListener('play', notify, true);
+          document.addEventListener('playing', notify, true);
+          document.addEventListener('pause', notify, true);
+          document.addEventListener('ended', notify, true);
         })();
     """.trimIndent()
     webView.evaluateJavascript(script, null)

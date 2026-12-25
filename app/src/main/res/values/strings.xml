@@ -92,11 +92,18 @@
     <string name="preview_duration">Duração: %1$s</string>
     <string name="paste_to_download">Cole um link para ver o botão de baixar</string>
     <string name="browser_hint">Pesquise ou cole o link do conteúdo</string>
+    <string name="search_youtube">Pesquisar no YouTube</string>
+    <string name="search_hint">Pesquisar “%1$s” na aba YouTube</string>
 
     <string name="notif_channel_progress">Downloads em andamento</string>
     <string name="notif_channel_progress_desc">Progresso dos downloads em segundo plano</string>
     <string name="notif_channel_done">Downloads concluídos</string>
     <string name="notif_channel_done_desc">Avisa quando um download termina</string>
+    <string name="notif_channel_playback">Reprodução em segundo plano</string>
+    <string name="notif_channel_playback_desc">Mantém o vídeo do YouTube tocando em segundo plano</string>
+    <string name="notif_playback_title">YouTube</string>
+    <string name="notif_playback_text">Reproduzindo em segundo plano</string>
+    <string name="notif_pause">Pausar</string>
     <string name="notif_starting">Preparando download…</string>
     <string name="notif_progress">%1$d%% baixado</string>
     <string name="notif_done_count">%1$d arquivos salvos</string>
