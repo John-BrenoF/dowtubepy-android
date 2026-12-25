@@ -43,7 +43,9 @@
     <string name="status_queued">na fila</string>
     <string name="status_downloading">baixando…</string>
     <string name="status_completed">concluído</string>
+    <string name="status_cancelled">cancelado</string>
     <string name="status_error">falhou</string>
+    <string name="cancel_download">Cancelar download</string>
     <string name="open_link">Abrir link</string>
     <string name="open_file">Abrir arquivo</string>
     <string name="copy_path">Copiar caminho</string>

@@ -2,6 +2,7 @@ package org.johnbrenof.dowtube.download
 
 import android.util.Log
 import com.chaquo.python.Python
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 object DownloadEngine {
@@ -11,6 +12,8 @@ object DownloadEngine {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "python-bridge").apply { isDaemon = true }
     }
+
+    private val cancelledTasks = ConcurrentHashMap.newKeySet<String>()
 
     fun submit(
         taskId: String,
@@ -25,6 +28,7 @@ object DownloadEngine {
     ) {
         executor.execute {
             try {
+                if (taskId in cancelledTasks) return@execute
                 if (!Python.isStarted()) {
                     listener.onError(taskId, "Python não foi iniciado (PyApplication ausente).")
                     return@execute
@@ -43,9 +47,22 @@ object DownloadEngine {
                     playlistItems,
                 )
             } catch (t: Throwable) {
-                Log.e(TAG, "Falha na ponte Python para a task $taskId", t)
-                listener.onError(taskId, t.message ?: t.toString())
+                if (taskId !in cancelledTasks) {
+                    Log.e(TAG, "Falha na ponte Python para a task $taskId", t)
+                    listener.onError(taskId, t.message ?: t.toString())
+                }
+            } finally {
+                cancelledTasks.remove(taskId)
             }
+        }
+    }
+
+    fun cancel(taskId: String) {
+        cancelledTasks.add(taskId)
+        if (Python.isStarted()) {
+            runCatching {
+                Python.getInstance().getModule("downloader").callAttr("cancel", taskId)
+            }.onFailure { Log.w(TAG, "Falha ao cancelar a task $taskId", it) }
         }
     }
 

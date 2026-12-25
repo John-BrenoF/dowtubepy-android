@@ -113,6 +113,18 @@ object DownloadRepository {
         )
     }
 
+    fun cancel(item: DownloadItem) {
+        if (item.status != DownloadStatus.QUEUED && item.status != DownloadStatus.DOWNLOADING) return
+        updateItem(item.id) {
+            it.copy(status = DownloadStatus.CANCELLED, message = null)
+        }
+        val intent = Intent(app, DownloadService::class.java).apply {
+            action = DownloadService.ACTION_CANCEL
+            putExtra(DownloadService.EXTRA_TASK_ID, item.id)
+        }
+        app.startService(intent)
+    }
+
     fun remove(item: DownloadItem) {
         if (item.status == DownloadStatus.QUEUED || item.status == DownloadStatus.DOWNLOADING) return
         _downloads.update { list -> list.filterNot { it.id == item.id } }
@@ -150,6 +162,10 @@ object DownloadRepository {
 
     fun complete(taskId: String, filePath: String, onDone: (DownloadItem?) -> Unit) {
         scope.launch {
+            if (find(taskId)?.status == DownloadStatus.CANCELLED) {
+                onDone(find(taskId))
+                return@launch
+            }
             val media = mediaByTask[taskId] ?: DownloadItem.MEDIA_VIDEO
             val isVideo = media != DownloadItem.MEDIA_AUDIO
             val sources = parsePaths(filePath)
@@ -159,12 +175,16 @@ object DownloadRepository {
             val visible = exported.ifEmpty { sources }
 
             updateItem(taskId) { item ->
-                item.copy(
-                    status = DownloadStatus.COMPLETED,
-                    progress = 1f,
-                    message = visible.joinToString("\n"),
-                    paths = visible,
-                )
+                if (item.status == DownloadStatus.CANCELLED) {
+                    item
+                } else {
+                    item.copy(
+                        status = DownloadStatus.COMPLETED,
+                        progress = 1f,
+                        message = visible.joinToString("\n"),
+                        paths = visible,
+                    )
+                }
             }
             onDone(find(taskId))
         }
@@ -226,6 +246,7 @@ object DownloadRepository {
 
             val stored = obj.optString("status")
             val finished = stored == DownloadStatus.COMPLETED.name
+            val cancelled = stored == DownloadStatus.CANCELLED.name
             val message = obj.optString("message")
             val media = obj.optString("media").ifBlank { legacyMedia(obj) }
             val quality = obj.optString("quality").ifBlank { legacyQuality(obj) }
@@ -240,10 +261,14 @@ object DownloadRepository {
                 quality = quality,
                 playlist = obj.optBoolean("playlist"),
                 playlistItems = obj.optString("playlistItems"),
-                status = if (finished) DownloadStatus.COMPLETED else DownloadStatus.ERROR,
+                status = when {
+                    finished -> DownloadStatus.COMPLETED
+                    cancelled -> DownloadStatus.CANCELLED
+                    else -> DownloadStatus.ERROR
+                },
                 progress = if (finished) 1f else 0f,
                 message = when {
-                    finished -> message
+                    finished || cancelled -> message
                     message.isBlank() -> "Download interrompido"
                     else -> message
                 },

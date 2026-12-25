@@ -44,7 +44,7 @@ fun HistoryScreen(
     val downloads by viewModel.downloads.collectAsState()
     val sorted = remember(downloads) { downloads.sortedByDescending { it.createdAt } }
     val hasFinished = sorted.any {
-        it.status == DownloadStatus.COMPLETED || it.status == DownloadStatus.ERROR
+        it.status != DownloadStatus.QUEUED && it.status != DownloadStatus.DOWNLOADING
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -97,6 +97,7 @@ fun HistoryScreen(
                     DownloadRow(
                         item = item,
                         onRetry = { viewModel.retry(item) },
+                        onCancel = { viewModel.cancel(item) },
                         onRemove = { viewModel.remove(item) },
                         modifier = Modifier.animateItem(),
                     )

@@ -9,6 +9,16 @@ import yt_dlp
 TEXT_ENCODING = 1
 VIDEO_HEIGHT = {"max": None, "medium": 720, "low": 360}
 AUDIO_BITRATE = {"max": "320", "medium": "192", "low": "128"}
+_cancelled_tasks = set()
+
+
+def cancel(task_id):
+    _cancelled_tasks.add(task_id)
+
+
+def _check_cancelled(task_id):
+    if task_id in _cancelled_tasks:
+        raise yt_dlp.utils.DownloadCancelled("Download cancelado.")
 
 
 def _format_spec(media, quality, has_ffmpeg):
@@ -110,6 +120,7 @@ def _display_title(info):
 
 def _progress_hook(listener, task_id):
     def hook(d):
+        _check_cancelled(task_id)
         info = d.get("info_dict") or {}
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -136,8 +147,9 @@ def _remember_info(store, info):
         store["infos"].setdefault(stem, info)
 
 
-def _final_path_hook(store):
+def _final_path_hook(store, task_id):
     def hook(d):
+        _check_cancelled(task_id)
         if d.get("status") != "finished":
             return
         info = d.get("info_dict") or {}
@@ -378,6 +390,7 @@ def download(
     playlist_items="",
 ):
     try:
+        _check_cancelled(task_id)
         started_at = time.time()
 
         is_playlist = False
@@ -386,6 +399,8 @@ def download(
                 is_playlist = _probe_playlist(url)
             except Exception:
                 is_playlist = False
+
+        _check_cancelled(task_id)
 
         if is_playlist:
             outtmpl = os.path.join(
@@ -418,7 +433,7 @@ def download(
             _remember_info(store, info)
 
         opts["progress_hooks"].append(finished_hook)
-        opts["postprocessor_hooks"] = [_final_path_hook(store)]
+        opts["postprocessor_hooks"] = [_final_path_hook(store, task_id)]
 
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -447,9 +462,13 @@ def download(
         listener.onComplete(task_id, json.dumps(paths))
         return paths
 
+    except yt_dlp.utils.DownloadCancelled:
+        return None
     except Exception as exc:
         listener.onError(task_id, str(exc))
         return None
+    finally:
+        _cancelled_tasks.discard(task_id)
 
 
 def _thumbnail_of(entry):

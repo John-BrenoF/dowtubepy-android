@@ -53,6 +53,7 @@ import org.johnbrenof.dowtube.download.DownloadStatus
 fun DownloadRow(
     item: DownloadItem,
     onRetry: () -> Unit,
+    onCancel: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,18 +144,18 @@ fun DownloadRow(
                 }
             }
 
-            if (!active) {
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.remove),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+            IconButton(
+                onClick = if (active) onCancel else onRemove,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(
+                        if (active) R.string.cancel_download else R.string.remove,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp),
+                )
             }
         }
 
@@ -224,28 +225,30 @@ fun DownloadRow(
             }
         }
 
-        if (item.status == DownloadStatus.ERROR && item.message != null) {
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(15.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = item.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        if (item.status == DownloadStatus.ERROR || item.status == DownloadStatus.CANCELLED) {
+            if (item.message != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(15.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = item.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(6.dp))
             Row {
                 TextButton(onClick = onRetry) {
                     Icon(
@@ -298,6 +301,10 @@ private fun StatusLabel(status: DownloadStatus) {
         DownloadStatus.COMPLETED -> {
             label = stringResource(R.string.status_completed)
             icon = Icons.Filled.CheckCircle
+        }
+        DownloadStatus.CANCELLED -> {
+            label = stringResource(R.string.status_cancelled)
+            icon = Icons.Filled.Close
         }
         DownloadStatus.ERROR -> {
             label = stringResource(R.string.status_error)
