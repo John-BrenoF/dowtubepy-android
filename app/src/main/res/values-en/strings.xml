@@ -43,7 +43,9 @@
     <string name="status_queued">queued</string>
     <string name="status_downloading">downloading…</string>
     <string name="status_completed">done</string>
+    <string name="status_cancelled">cancelled</string>
     <string name="status_error">failed</string>
+    <string name="cancel_download">Cancel download</string>
     <string name="open_link">Open link</string>
     <string name="open_file">Open file</string>
     <string name="copy_path">Copy path</string>

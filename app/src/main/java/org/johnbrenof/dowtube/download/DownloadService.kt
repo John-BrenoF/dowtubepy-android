@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import org.johnbrenof.dowtube.MainActivity
 import org.johnbrenof.dowtube.R
@@ -19,6 +20,7 @@ import org.johnbrenof.dowtube.R
 class DownloadService : Service() {
 
     private val activeTasks = AtomicInteger(0)
+    private val activeTaskIds = ConcurrentHashMap.newKeySet<String>()
     private var notificationManager: NotificationManager? = null
 
     override fun onCreate() {
@@ -31,6 +33,11 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            intent.getStringExtra(EXTRA_TASK_ID)?.let(::cancelTask)
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
         if (intent?.action != ACTION_START) {
             stopIfIdle()
             return START_NOT_STICKY
@@ -48,6 +55,7 @@ class DownloadService : Service() {
         val playlist = intent.getBooleanExtra(EXTRA_PLAYLIST, false)
         val playlistItems = intent.getStringExtra(EXTRA_PLAYLIST_ITEMS).orEmpty()
 
+        activeTaskIds.add(taskId)
         val wasIdle = activeTasks.getAndIncrement() == 0
         startForegroundIfNeeded(wasIdle)
 
@@ -77,29 +85,36 @@ class DownloadService : Service() {
     ) : DownloadListener {
 
         override fun onProgress(taskId: String, percent: Double, title: String) {
-            if (taskId != this.taskId) return
+            if (taskId != this.taskId || taskId !in activeTaskIds) return
             DownloadRepository.onProgress(taskId, percent, title)
             val item = DownloadRepository.find(taskId)
             notifyProgress(title, item?.progress ?: 0f, item, false)
         }
 
         override fun onComplete(taskId: String, filePath: String) {
-            if (taskId != this.taskId) return
+            if (taskId != this.taskId || taskId !in activeTaskIds) return
             DownloadRepository.complete(taskId, filePath) { item ->
                 notifyDone(taskId, item)
-                finishTask()
+                finishTask(taskId)
             }
         }
 
         override fun onError(taskId: String, message: String) {
-            if (taskId != this.taskId) return
+            if (taskId != this.taskId || taskId !in activeTaskIds) return
             DownloadRepository.fail(taskId, message)
             notifyDone(taskId, DownloadRepository.find(taskId))
-            finishTask()
+            finishTask(taskId)
         }
     }
 
-    private fun finishTask() {
+    private fun cancelTask(taskId: String) {
+        if (taskId !in activeTaskIds) return
+        DownloadEngine.cancel(taskId)
+        finishTask(taskId)
+    }
+
+    private fun finishTask(taskId: String) {
+        if (!activeTaskIds.remove(taskId)) return
         if (activeTasks.decrementAndGet() <= 0) {
             activeTasks.set(0)
             stopForegroundAndSelf()
@@ -194,6 +209,7 @@ class DownloadService : Service() {
 
         val failed = item.status == DownloadStatus.ERROR
         val text = when {
+            item.status == DownloadStatus.CANCELLED -> getString(R.string.status_cancelled)
             failed -> item.message ?: getString(R.string.status_error)
             item.paths.size > 1 -> getString(R.string.notif_done_count, item.paths.size)
             else -> getString(R.string.status_completed)
@@ -293,6 +309,7 @@ class DownloadService : Service() {
 
     companion object {
         const val ACTION_START = "org.johnbrenof.dowtube.download.START"
+        const val ACTION_CANCEL = "org.johnbrenof.dowtube.download.CANCEL"
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_URL = "url"
         const val EXTRA_MEDIA = "media"

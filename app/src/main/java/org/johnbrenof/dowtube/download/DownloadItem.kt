@@ -31,5 +31,6 @@ enum class DownloadStatus {
     QUEUED,
     DOWNLOADING,
     COMPLETED,
+    CANCELLED,
     ERROR,
 }

@@ -106,6 +106,8 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
 
     fun retry(item: DownloadItem) = DownloadRepository.retry(item)
 
+    fun cancel(item: DownloadItem) = DownloadRepository.cancel(item)
+
     fun remove(item: DownloadItem) = DownloadRepository.remove(item)
 
     fun clearFinished() = DownloadRepository.clearFinished()
