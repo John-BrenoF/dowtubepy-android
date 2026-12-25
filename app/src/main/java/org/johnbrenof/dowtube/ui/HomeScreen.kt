@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -84,6 +85,7 @@ import org.johnbrenof.dowtube.util.UrlRules
 fun HomeScreen(
     viewModel: DownloadViewModel = viewModel(),
     onDownloadStarted: () -> Unit = {},
+    onSearchYoutube: (String) -> Unit = {},
 ) {
     val url by viewModel.urlInput.collectAsState()
     val preview by viewModel.preview.collectAsState()
@@ -94,6 +96,7 @@ fun HomeScreen(
     var showOptions by rememberSaveable { mutableStateOf(false) }
 
     val urlValid = UrlRules.isValidUrl(url)
+    val searchQuery = UrlRules.isSearchQuery(url)
     val pickableItems = preview.info?.items.orEmpty()
     val selectionReady = pickableItems.isEmpty() || selectedItems.isNotEmpty()
 
@@ -104,7 +107,7 @@ fun HomeScreen(
     ) {
         BrowserBar(
             url = url,
-            valid = urlValid,
+            valid = urlValid || searchQuery,
             onUrlChange = viewModel::onUrlChange,
             onPaste = {
                 val text = clipboard.getText()?.text.orEmpty()
@@ -112,15 +115,23 @@ fun HomeScreen(
             },
             onClear = { viewModel.onUrlChange("") },
             onDone = {
-                if (urlValid) {
-                    focusManager.clearFocus()
-                    showOptions = true
+                when {
+                    urlValid -> {
+                        focusManager.clearFocus()
+                        showOptions = true
+                    }
+                    searchQuery -> {
+                        focusManager.clearFocus()
+                        onSearchYoutube(url.trim())
+                    }
                 }
             },
         )
 
         if (url.isBlank()) {
             BrowserHomeHint()
+        } else if (searchQuery) {
+            SearchYoutubeCard(query = url.trim(), onSearch = { onSearchYoutube(url.trim()) })
         } else {
             PreviewSection(preview = preview, valid = urlValid)
 
@@ -301,7 +312,7 @@ private fun BrowserBar(
                     unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
+                    keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Go,
                 ),
                 keyboardActions = KeyboardActions(onGo = { onDone() }),
@@ -342,6 +353,43 @@ private fun BrowserHomeHint() {
             modifier = Modifier.padding(horizontal = 24.dp),
         )
     }
+}
+
+@Composable
+private fun SearchYoutubeCard(query: String, onSearch: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.search_hint, query),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = onSearch,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.search_youtube),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+    AppDivider(Modifier.padding(horizontal = 20.dp))
 }
 
 @Composable

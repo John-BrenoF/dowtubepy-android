@@ -92,11 +92,18 @@
     <string name="preview_duration">Duration: %1$s</string>
     <string name="paste_to_download">Paste a link to show the download button</string>
     <string name="browser_hint">Search or paste the content link</string>
+    <string name="search_youtube">Search YouTube</string>
+    <string name="search_hint">Search “%1$s” in the YouTube tab</string>
 
     <string name="notif_channel_progress">Ongoing downloads</string>
     <string name="notif_channel_progress_desc">Progress of downloads running in the background</string>
     <string name="notif_channel_done">Completed downloads</string>
     <string name="notif_channel_done_desc">Notifies when a download finishes</string>
+    <string name="notif_channel_playback">Background playback</string>
+    <string name="notif_channel_playback_desc">Keeps YouTube playing while the app is in the background</string>
+    <string name="notif_playback_title">YouTube</string>
+    <string name="notif_playback_text">Playing in the background</string>
+    <string name="notif_pause">Pause</string>
     <string name="notif_starting">Preparing download…</string>
     <string name="notif_progress">%1$d%% downloaded</string>
     <string name="notif_done_count">%1$d files saved</string>
